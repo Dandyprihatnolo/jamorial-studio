@@ -7,7 +7,7 @@ Vite app with Supabase Auth and owner-scoped cloud records. Keep the existing Gi
 1. Open the Supabase project dashboard.
 2. In SQL Editor, run `supabase-schema.sql`.
 3. In Authentication → Providers, ensure Email is enabled.
-4. For a private single-admin app, create the first account through the app's **Create administrator account** button. If email confirmation is enabled, confirm the email before signing in.
+4. For a private single-admin app, create the first account through the app's **Create administrator account** button using a username and password. The app internally maps the username to a synthetic Supabase Auth email (`username@studio-desk.local`); no real email inbox is used. In Authentication → Providers → Email, turn **Confirm email** OFF before creating the account.
 5. For stricter single-admin operation, turn off public signups after creating the admin account in Authentication settings. Password reset / invite flows can be added separately.
 
 ## 2. Local environment
@@ -43,7 +43,7 @@ Important: the app's previous data is in browser `localStorage`, not automatical
 
 1. Open the existing deployed app in the same browser profile that contains the old Clients/Documents data.
 2. Deploy this version to the same Vercel project and URL.
-3. Sign in using the administrator account.
+3. Sign in using the username and password created in the app.
 4. Open Settings → Cloud data migration → **Import this browser data to Supabase**.
 5. Confirm the import. Check Clients and Documents on a second tab/device after signing in.
 

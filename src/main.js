@@ -52,9 +52,30 @@ async function loadCloud(){
   localStorage.setItem('sd_services',JSON.stringify(services));localStorage.setItem('sd_clients',JSON.stringify(clients));localStorage.setItem('sd_docs',JSON.stringify(docs));localStorage.setItem('sd_settings',JSON.stringify(settings));
   remoteReady=true;
 }
-function authScreen(){app.innerHTML=`<div class="auth-wrap"><form class="auth-card" id="authForm"><div class="brand-mark">JS</div><div class="eyebrow">STUDIO DESK / CLOUD</div><h1>Welcome back.</h1><p>Sign in to access your studio workspace.</p><label>Email<input name="email" type="email" required placeholder="you@example.com"></label><label>Password<input name="password" type="password" required minlength="6" placeholder="At least 6 characters"></label><button class="btn btn-dark" style="width:100%">Sign in</button><button type="button" id="signupBtn" class="text-btn">Create administrator account</button><p id="authMsg" class="muted"></p></form></div>`;
- document.querySelector('#authForm').onsubmit=async e=>{e.preventDefault();const f=Object.fromEntries(new FormData(e.target));const {data,error}=await supabase.auth.signInWithPassword({email:f.email,password:f.password});if(error){document.querySelector('#authMsg').textContent=error.message;return;}await enterApp(data.user);};
- document.querySelector('#signupBtn').onclick=async()=>{const f=new FormData(document.querySelector('#authForm'));const {data,error}=await supabase.auth.signUp({email:f.get('email'),password:f.get('password')});document.querySelector('#authMsg').textContent=error?error.message:(data.session?'Account created. Signing in…':'Account created. Check your email to confirm, then sign in.');if(data.session)await enterApp(data.user);};
+function usernameEmail(username){
+ const clean=String(username||'').trim().toLowerCase();
+ if(!/^[a-z0-9._-]{3,32}$/.test(clean)) throw new Error('Username harus 3–32 karakter: huruf, angka, titik, _ atau -.');
+ return `${clean}@studio-desk.local`;
+}
+function authScreen(){
+ app.innerHTML=`<div class="auth-wrap"><form class="auth-card" id="authForm"><div class="brand-mark">JS</div><div class="eyebrow">STUDIO DESK / CLOUD</div><h1>Welcome back.</h1><p>Sign in to access your studio workspace.</p><label>Username<input name="username" autocomplete="username" required minlength="3" maxlength="32" placeholder="studioadmin"></label><label>Password<input name="password" type="password" autocomplete="current-password" required minlength="6" placeholder="At least 6 characters"></label><button class="btn btn-dark" style="width:100%">Sign in</button><button type="button" id="signupBtn" class="text-btn">Create administrator account</button><p id="authMsg" class="muted">Use the username and password created for this Studio Desk.</p></form></div>`;
+ document.querySelector('#authForm').onsubmit=async e=>{
+  e.preventDefault();const f=Object.fromEntries(new FormData(e.target));
+  const msg=document.querySelector('#authMsg');
+  try{const email=usernameEmail(f.username);const {data,error}=await supabase.auth.signInWithPassword({email,password:f.password});if(error)throw error;await enterApp(data.user);}
+  catch(err){msg.textContent=err.message;}
+ };
+ document.querySelector('#signupBtn').onclick=async()=>{
+  const f=new FormData(document.querySelector('#authForm'));const msg=document.querySelector('#authMsg');
+  try{
+   const email=usernameEmail(f.get('username'));const password=String(f.get('password')||'');
+   if(password.length<6)throw new Error('Password minimal 6 karakter.');
+   const {data,error}=await supabase.auth.signUp({email,password,options:{data:{username:String(f.get('username')).trim().toLowerCase()}}});
+   if(error)throw error;
+   if(data.session) await enterApp(data.user);
+   else msg.textContent='Akun dibuat, tetapi Supabase masih meminta konfirmasi email. Buka Supabase → Authentication → Sign In / Providers → Email, lalu nonaktifkan Confirm email. Setelah itu buat ulang akun dengan username ini.';
+  }catch(err){msg.textContent=err.message;}
+ };
 }
 async function enterApp(user){currentUser=user;try{await loadCloud();shell();}catch(e){remoteReady=false;authScreen();document.querySelector('#authMsg')?.replaceChildren(document.createTextNode('Database setup required or access denied: '+e.message));}}
 async function boot(){const {data}=await supabase.auth.getSession();if(data.session)await enterApp(data.session.user);else authScreen();supabase.auth.onAuthStateChange((_event,session)=>{if(!session){currentUser=null;remoteReady=false;authScreen();}});}
@@ -80,7 +101,7 @@ const total = d => (d.items||[]).reduce((a,x)=>a+(Number(x.qty)||0)*(Number(x.pr
 const grand = d => Math.max(0,total(d)-(Number(d.discount)||0)+Number(d.taxAmount||0));
 const nextNo = type => { const prefix=type==='quotation'?settings.prefixQuote:settings.prefixInvoice; const year=new Date().getFullYear(); const count=docs.filter(d=>d.type===type && String(d.number).includes(`/${year}/`)).length+1; return `${prefix}/${String(count).padStart(3,'0')}/${year}`; };
 const nav = [{id:'dashboard',label:'Overview',icon:'◫'},{id:'documents',label:'Documents',icon:'▤'},{id:'clients',label:'Clients',icon:'♙'},{id:'services',label:'Services & Rates',icon:'✳'},{id:'settings',label:'Settings',icon:'⚙'}];
-function shell(){app.innerHTML=`<div class="layout"><aside class="sidebar"><div class="brand"><div class="brand-mark">JS</div><div><div class="brand-name">${esc(settings.studio)}</div><div class="brand-sub">STUDIO DESK</div></div></div><div class="nav-label">WORKSPACE</div><nav>${nav.map(n=>`<button class="nav-item ${page===n.id?'active':''}" data-page="${n.id}"><span class="nav-icon">${n.icon}</span>${n.label}</button>`).join('')}</nav><div class="side-bottom"><div class="side-note">A quieter way to manage<br>your creative business.</div><div class="profile"><div class="avatar">${(settings.studio||'S').slice(0,1)}</div><div><b>${esc(settings.studio)}</b><small>${esc(currentUser?.email||'Administrator')}</small></div><button class="text-btn" id="signOut">Sign out</button></div></div></aside><main class="main"><header class="topbar"><div><div class="eyebrow">YOUR WORKSPACE / ${page.toUpperCase()}</div><h1>${({dashboard:'Overview',documents:'Documents',clients:'Clients',services:'Services & Rates',settings:'Settings'})[page]}</h1></div><button class="btn btn-dark" id="newDoc">＋ Create document</button></header><section id="content"></section></main></div><div id="modal-root"></div>`;
+function shell(){app.innerHTML=`<div class="layout"><aside class="sidebar"><div class="brand"><div class="brand-mark">JS</div><div><div class="brand-name">${esc(settings.studio)}</div><div class="brand-sub">STUDIO DESK</div></div></div><div class="nav-label">WORKSPACE</div><nav>${nav.map(n=>`<button class="nav-item ${page===n.id?'active':''}" data-page="${n.id}"><span class="nav-icon">${n.icon}</span>${n.label}</button>`).join('')}</nav><div class="side-bottom"><div class="side-note">A quieter way to manage<br>your creative business.</div><div class="profile"><div class="avatar">${(settings.studio||'S').slice(0,1)}</div><div><b>${esc(settings.studio)}</b><small>${esc(currentUser?.user_metadata?.username||'Administrator')}</small></div><button class="text-btn" id="signOut">Sign out</button></div></div></aside><main class="main"><header class="topbar"><div><div class="eyebrow">YOUR WORKSPACE / ${page.toUpperCase()}</div><h1>${({dashboard:'Overview',documents:'Documents',clients:'Clients',services:'Services & Rates',settings:'Settings'})[page]}</h1></div><button class="btn btn-dark" id="newDoc">＋ Create document</button></header><section id="content"></section></main></div><div id="modal-root"></div>`;
  app.querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>{page=b.dataset.page;shell();}); document.querySelector('#newDoc').onclick=()=>openDoc(); document.querySelector('#signOut')?.addEventListener('click',()=>supabase.auth.signOut()); renderPage();}
 function stat(label,value,sub,icon){return `<div class="stat-card"><div class="stat-top"><span>${label}</span><span class="stat-icon">${icon}</span></div><div class="stat-value">${value}</div><div class="stat-sub">${sub}</div></div>`}
 function statusPill(s){let c=s==='Paid'||s==='Accepted'?'green':s==='Unpaid'||s==='Sent'?'amber':s==='Overdue'?'red':'gray';return `<span class="pill ${c}">${esc(s||'Draft')}</span>`}
